@@ -1,5 +1,5 @@
 [tools]
-node       = "24.19.0"   # LTS。`mise latest node@lts` の解決結果と一致
+node       = "26.14.0"   # LTS。`mise latest node@lts` の解決結果と一致
 pnpm       = "latest"
 terraform  = "1.15.8"
 just       = "1.58.0"
