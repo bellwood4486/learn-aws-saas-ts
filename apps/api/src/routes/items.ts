@@ -1,6 +1,6 @@
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import { CreateItemBody, Item, ItemList, ItemParams } from '@repo/contracts';
-import type { Db } from '@repo/core';
+import type { Db, FieldCipher } from '@repo/core';
 import { createItem, getItem, listItems } from '@repo/core';
 import type { FastifyInstance } from 'fastify';
 
@@ -8,6 +8,7 @@ export interface ItemRoutesOptions {
   db: Db['db'];
   itemsTableName: string;
   itemsQueueUrl: string;
+  cipher: FieldCipher;
 }
 
 /**
@@ -21,7 +22,7 @@ export async function itemRoutes(app: FastifyInstance, opts: ItemRoutesOptions):
     '/api/items',
     { preHandler: app.authenticate, schema: { response: { 200: ItemList } } },
     async () => {
-      return listItems({ db: opts.db, itemsTableName: opts.itemsTableName });
+      return listItems({ db: opts.db, itemsTableName: opts.itemsTableName, cipher: opts.cipher });
     },
   );
 
@@ -30,7 +31,12 @@ export async function itemRoutes(app: FastifyInstance, opts: ItemRoutesOptions):
     { preHandler: app.authenticate, schema: { body: CreateItemBody, response: { 201: Item } } },
     async (request, reply) => {
       const item = await createItem(
-        { db: opts.db, itemsTableName: opts.itemsTableName, itemsQueueUrl: opts.itemsQueueUrl },
+        {
+          db: opts.db,
+          itemsTableName: opts.itemsTableName,
+          itemsQueueUrl: opts.itemsQueueUrl,
+          cipher: opts.cipher,
+        },
         request.body,
       );
       reply.code(201);
@@ -43,7 +49,7 @@ export async function itemRoutes(app: FastifyInstance, opts: ItemRoutesOptions):
     { preHandler: app.authenticate, schema: { params: ItemParams } },
     async (request, reply) => {
       const item = await getItem(
-        { db: opts.db, itemsTableName: opts.itemsTableName },
+        { db: opts.db, itemsTableName: opts.itemsTableName, cipher: opts.cipher },
         request.params.id,
       );
       if (item === undefined) {

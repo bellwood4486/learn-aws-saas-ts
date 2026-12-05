@@ -12,6 +12,14 @@ describe('GET /healthz', () => {
       db: fakeDb(),
       itemsTableName: 'items',
       itemsQueueUrl: 'https://queue.example/items',
+      cipher: {
+        encrypt: async () => {
+          throw new Error('not used');
+        },
+        decrypt: async () => {
+          throw new Error('not used');
+        },
+      },
       verifyToken: async () => ({ sub: 'user-1' }),
     });
     const res = await app.inject({ method: 'GET', url: '/healthz' });
