@@ -6,7 +6,7 @@
 
 - `infra/bootstrap/`（tfstateバケット）
 - `infra/network/`（VPC・subnet・SG。`ecs`SGはM2で作成済みでALBからのapp_port ingress・RDS/HTTPS egressを既に満たすため変更不要）
-- `infra/platform/`（ECRリポジトリ・DynamoDBテーブル・SQSキュー・S3バケット・Cognito User Pool/App Client。M4でARN出力を2つ、M5でCognito出力を2つ追加した）
+- `infra/platform/`（ECRリポジトリ・DynamoDBテーブル・SQSキュー・S3バケット・Cognito User Pool/App Client・KMSキー。M4でARN出力を2つ、M5でCognito出力を2つ、M10で`app_kms_key_arn`を追加した）
 - `infra/data/`（RDSのDB認証情報シークレット）
 
 ## image_tag について
@@ -37,3 +37,13 @@ ECRリポジトリは`image_tag_mutability = "IMMUTABLE"`（M1で決定済み）
 - **新規の RDS には migration が無い。** `infra/data/` を新しく apply した直後は `items` テーブルが無く、`POST /api/items` は `relation "items" does not exist` で 500 になる。`just tf-apply app` の前に `just db-tunnel`（別ターミナル/バックグラウンド）→ `just db-migrate` を必ず実行する
 - **実機検証の所要時間の目安。** `network` apply 約2分（NAT Gatewayが支配的）、`data` apply 約6〜7分（RDSが支配的）、`app` apply 約2〜3分（ALBが支配的）。`aws ecs wait services-stable` は task が healthy になるまで概ね数十秒〜1分で完了した
 - **POST → worker処理完了までの遅延は数秒。** `receiveMessages` が `WaitTimeSeconds=5` のロングポーリングのため、`POST` 直後の `GET` は `status: "pending"` のままのことがある。5秒程度待って再試行すれば `"processed"` になる
+
+## 実験: worker の KMS 権限を外すと何が起きるか（M10 例 A）
+
+アプリ用バケットは SSE-KMS なので、worker の `s3:PutObject` は S3 が代わりに `kms:GenerateDataKey` を呼べて初めて成功する。IAM の権限の足し忘れは Terraform では分からず、実行時にしか出ないことを確かめる。自動化はせず、手で 1 回やって戻す。
+
+1. `iam.tf` の `data.aws_iam_policy_document.worker_task` から `KmsAppKeyViaS3` の `statement` をコメントアウトする
+2. `TF_VAR_image_tag=<SHA> just tf-apply app`（plan / apply はエラー無しで通る）
+3. ALB に `POST /api/items` を投げる（api は 201 を返す）
+4. worker のログ（CloudWatch Logs の worker のロググループ）に、S3 の `PutObject` が KMS の AccessDenied で失敗したことが出る。メッセージは削除されずに再配送され、`maxReceiveCount`（3 回）を超えると DLQ に移る
+5. コメントアウトを戻して `just tf-apply app` をやり直す

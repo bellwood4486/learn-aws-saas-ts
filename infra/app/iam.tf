@@ -73,6 +73,20 @@ data "aws_iam_policy_document" "worker_task" {
     resources = ["${data.terraform_remote_state.platform.outputs.app_bucket_arn}/*"]
   }
 
+  # バケットが SSE-KMS なので、PutObject には S3 が代わりに呼ぶ GenerateDataKey の権限も要る。
+  # ViaService 条件で、この鍵を S3 経由でしか使えないようにする。
+  statement {
+    sid       = "KmsAppKeyViaS3"
+    actions   = ["kms:GenerateDataKey"]
+    resources = [data.terraform_remote_state.platform.outputs.app_kms_key_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["s3.${var.aws_region}.amazonaws.com"]
+    }
+  }
+
   statement {
     sid       = "SqsReceive"
     actions   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]

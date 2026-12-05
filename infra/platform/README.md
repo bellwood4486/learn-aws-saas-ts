@@ -39,3 +39,4 @@
 - **鍵ポリシーはアカウント root への `kms:*` 委譲だけ。** 鍵を使える主体は IAM ポリシー側で決める。この委譲を外すと、ローカルの SSO ロールを含めて IAM では鍵に触れなくなる
 - **IAM ポリシーの `resources` には鍵 ARN（`app_kms_key_arn`）を書く。alias ARN では一致せず AccessDenied になる。** alias は CLI / SDK の `KeyId` にだけ使う
 - **platform を destroy すると、この鍵で暗号化した S3 オブジェクトや `items.note` の暗号文は読めなくなる。** 鍵は削除待ちに入り、待機期間（7 日）が過ぎると復旧できない
+- **アプリ用バケットの既定暗号化は SSE-KMS（`aws:kms`、鍵はアプリ用 KMS キー、`bucket_key_enabled = true`）。** M10 で SSE-S3（`AES256`）から切り替えた。切り替え前に書かれたオブジェクトは再暗号化されず SSE-S3 のまま読める。書き込む側（worker の task role）には `kms:GenerateDataKey` が要り、足し忘れても plan / apply は通って実行時に AccessDenied になる。`edge/` の配信用バケットと `bootstrap/` の tfstate バケットは `AES256` のまま
