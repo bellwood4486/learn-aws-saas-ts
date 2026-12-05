@@ -103,6 +103,7 @@ CI（検証）と CD（発行・反映）を別の workflow に分け、CD は�
    export ITEMS_QUEUE_URL="$(terraform output -raw items_queue_url)"
    export COGNITO_USER_POOL_ID="$(terraform output -raw cognito_user_pool_id)"
    export COGNITO_CLIENT_ID="$(terraform output -raw cognito_user_pool_client_id)"
+   export FIELD_KEY_ARN="$(terraform output -raw app_kms_key_arn)"
    cd ../data
    export DB_SECRET_ARN="$(terraform output -raw db_secret_arn)"
    export DB_HOST=localhost

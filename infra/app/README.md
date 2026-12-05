@@ -33,6 +33,7 @@ ECRリポジトリは`image_tag_mutability = "IMMUTABLE"`（M1で決定済み）
 - **api サービスのみ ALB に紐付く。** worker は SQS をロングポーリングするだけなので ALB 不要
 - **api/worker は同じ ECR イメージを共用し、ECS タスク定義の `command` で切り替える**（意図的な簡略化。M1 で ECR リポジトリを1つにしたことと対応する）
 - **task role は api/worker で分離している。** api は DynamoDB(Put/Get)・SQS(Send)・Secrets Manager(db) のみ、worker は DynamoDB(Put)・S3(Put)・SQS(Receive/Delete)・Secrets Manager(db) のみを許可する。execution role（ECR pull・Logs書き込み）はビジネス権限を含まないため共用する
+- **KMS キーを直接使えるのは api だけ（M10）。** api の task role は `kms:GenerateDataKey` / `kms:Decrypt` を、暗号化コンテキストに `table = items` を含む呼び出しに限って許可する（`items.note` の暗号化・復号）。鍵 ARN は環境変数 `FIELD_KEY_ARN` で api にだけ渡す。worker は `note` を復号せず、鍵は `kms:ViaService = s3.<region>.amazonaws.com` の条件付きで S3 経由（SSE-KMS の `PutObject`）でしか使えない。IAM の `resources` はどちらも鍵 ARN（`app_kms_key_arn`）で、alias は使わない
 - **destroy 順序に注意。** `infra/network` が先に destroy されると `terraform_remote_state` の参照先が無くなり `app` の plan が壊れる。`app` → `data` → `network` の順で destroy する
 - **新規の RDS には migration が無い。** `infra/data/` を新しく apply した直後は `items` テーブルが無く、`POST /api/items` は `relation "items" does not exist` で 500 になる。`just tf-apply app` の前に `just db-tunnel`（別ターミナル/バックグラウンド）→ `just db-migrate` を必ず実行する
 - **実機検証の所要時間の目安。** `network` apply 約2分（NAT Gatewayが支配的）、`data` apply 約6〜7分（RDSが支配的）、`app` apply 約2〜3分（ALBが支配的）。`aws ecs wait services-stable` は task が healthy になるまで概ね数十秒〜1分で完了した

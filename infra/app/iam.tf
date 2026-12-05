@@ -20,7 +20,7 @@ resource "aws_iam_role_policy_attachment" "execution" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
-# --- api task role: createItem(insert+put+send) / getItem(select+get) が使うAPIだけを許可 ---
+# --- api task role: createItem(insert+put+send) / getItem(select+get) と note の暗号化・復号が使うAPIだけを許可 ---
 
 resource "aws_iam_role" "api_task" {
   name               = "${var.project_name}-api-task"
@@ -44,6 +44,20 @@ data "aws_iam_policy_document" "api_task" {
     sid       = "DbSecret"
     actions   = ["secretsmanager:GetSecretValue"]
     resources = [data.terraform_remote_state.data_layer.outputs.db_secret_arn]
+  }
+
+  # M10 例 B: items.note のエンベロープ暗号化。暗号化コンテキストに table = items を含まない呼び出しは IAM が拒否する。
+  # worker には足さない（worker は note を復号せず、暗号文のまま S3 に書く）。
+  statement {
+    sid       = "KmsAppKeyNote"
+    actions   = ["kms:GenerateDataKey", "kms:Decrypt"]
+    resources = [data.terraform_remote_state.platform.outputs.app_kms_key_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:EncryptionContext:table"
+      values   = ["items"]
+    }
   }
 }
 
