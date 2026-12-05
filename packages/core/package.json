@@ -30,7 +30,7 @@
   "devDependencies": {
     "@repo/tsconfig": "workspace:*",
     "@smithy/util-stream": "^4.8.0",
-    "@types/node": "^24.13.3",
+    "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "aws-sdk-client-mock": "^4.1.0",
     "drizzle-kit": "^0.31.10",
