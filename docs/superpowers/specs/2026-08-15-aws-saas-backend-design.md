@@ -734,7 +734,7 @@ apps/web/
   4. `just down` の後に `just leaks` で消し残しがゼロ （確認済み）
 
 - **M10（オプション）** — 課金セッションを 1 回にまとめて確認する
-  1. `platform/` を apply すると、`aws kms describe-key --key-id alias/<project>-app` が `Enabled`、`get-key-rotation-status` が有効を返し、ローカルの SSO ロールから `aws kms generate-data-key` が通る
+  1. `platform/` を apply すると、`aws kms describe-key --key-id alias/<project>-app` が `Enabled`、`get-key-rotation-status`（alias 不可。鍵 ID で聞く）が有効を返し、ローカルの SSO ロールから `aws kms generate-data-key` が通る
   2. `just up` の後に `POST /api/items`（`note` 付き、日本語 2000 文字を含む）が 201 で平文の `note` を返し、`GET /api/items/:id` も平文を返す
   3. `just db-psql` で見ると `items.note` が `v1.` で始まる暗号文になっている。`aws s3api head-object` で `items/<id>.json` が `ServerSideEncryption: aws:kms`・`SSEKMSKeyId` = 鍵 ARN で、中の `note` は暗号文のまま
   4. `aws cloudtrail lookup-events`（`EventSource = kms.amazonaws.com`）に、api の task role の `GenerateDataKey` / `Decrypt`（暗号化コンテキスト付き）と、worker の task role 由来の `GenerateDataKey`（S3 経由）が出る
