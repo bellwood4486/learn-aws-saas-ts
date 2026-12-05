@@ -32,6 +32,7 @@ resource "aws_ecs_task_definition" "api" {
         { name = "ITEMS_QUEUE_URL", value = data.terraform_remote_state.platform.outputs.items_queue_url },
         { name = "COGNITO_USER_POOL_ID", value = data.terraform_remote_state.platform.outputs.cognito_user_pool_id },
         { name = "COGNITO_CLIENT_ID", value = data.terraform_remote_state.platform.outputs.cognito_user_pool_client_id },
+        { name = "FIELD_KEY_ARN", value = data.terraform_remote_state.platform.outputs.app_kms_key_arn },
       ]
       logConfiguration = {
         logDriver = "awslogs"

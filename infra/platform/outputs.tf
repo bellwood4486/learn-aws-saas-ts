@@ -67,3 +67,13 @@ output "github_deploy_api_role_arn" {
   description = "deploy-api.yml が assume するロールの ARN。`just gh-vars` が GitHub Variables に登録する。"
   value       = aws_iam_role.github_deploy_api.arn
 }
+
+output "app_kms_key_arn" {
+  description = "アプリ用 KMS キーの ARN。M10 で IAM の resources と S3 の既定暗号化が参照する（alias ARN では IAM が一致しない）。"
+  value       = aws_kms_key.app.arn
+}
+
+output "app_kms_alias_name" {
+  description = "アプリ用 KMS キーの alias 名。CLI での確認用で、IAM には使わない。"
+  value       = aws_kms_alias.app.name
+}

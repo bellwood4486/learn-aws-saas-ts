@@ -1,4 +1,10 @@
-import { buildConnectionString, createDb, getSecretValue, parseDbSecret } from '@repo/core';
+import {
+  buildConnectionString,
+  createDb,
+  createFieldCipher,
+  getSecretValue,
+  parseDbSecret,
+} from '@repo/core';
 import { CognitoJwtVerifier } from 'aws-jwt-verify';
 import { buildServer } from './server.ts';
 
@@ -21,6 +27,7 @@ const itemsTableName = requireEnv('ITEMS_TABLE_NAME');
 const itemsQueueUrl = requireEnv('ITEMS_QUEUE_URL');
 const cognitoUserPoolId = requireEnv('COGNITO_USER_POOL_ID');
 const cognitoClientId = requireEnv('COGNITO_CLIENT_ID');
+const fieldKeyArn = requireEnv('FIELD_KEY_ARN');
 
 const dbSecret = parseDbSecret(await getSecretValue(dbSecretArn));
 const dbHost = optionalEnv('DB_HOST');
@@ -39,7 +46,9 @@ const verifier = CognitoJwtVerifier.create({
 });
 const verifyToken = (token: string) => verifier.verify(token);
 
-const app = await buildServer({ db, itemsTableName, itemsQueueUrl, verifyToken });
+const cipher = createFieldCipher(fieldKeyArn);
+
+const app = await buildServer({ db, itemsTableName, itemsQueueUrl, cipher, verifyToken });
 
 // localhost 固定だと ALB のヘルスチェックが通らないので 0.0.0.0 で listen する
 await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 3000) });

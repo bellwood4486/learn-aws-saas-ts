@@ -192,7 +192,7 @@ AWS Prescriptive Guidance の標準構成は「1つの root module + `envs/*/ter
 | 層（root module） | 中身 | ライフサイクル | コスト |
 |---|---|---|---|
 | `infra/bootstrap/` | tfstate 用 S3 バケット | 一度だけ。local state を commit | ~$0 |
-| `infra/platform/` | アプリ用 S3, DynamoDB, SQS+DLQ, ECR, アプリ用シークレット, Cognito, GitHub OIDC provider, CI/CD 用ロール（`github_publish` / `github_deploy_api`）, KMS キー（`app` 1 本。M10） | **常時起動** | ~$1/月（M10 で KMS キー分 +$1/月） |
+| `infra/platform/` | アプリ用 S3, DynamoDB, SQS+DLQ, ECR, アプリ用シークレット, Cognito, GitHub OIDC provider, CI/CD 用ロール（`github_publish` / `github_deploy_api`）, KMS キー（`app` 1 本。M10） | **常時起動** | ~$1/月（M10 で KMS キー分 +$1/月。ローテーションで 1 年後 +$2、2 年後以降 +$3） |
 | `infra/edge/` | フロント配信用 S3, **CloudFront（2オリジン）**, CI/CD 用ロール（`github_deploy_web`） | **常時起動** | ~$0（時間課金なし） |
 | `infra/network/` | VPC, public/private subnet ×2AZ, IGW, NAT GW, route table, SG | セッション毎 | NAT $0.062/h + EIP $0.005/h |
 | `infra/data/` | RDS PostgreSQL, subnet group, parameter group, DB 認証情報のシークレット, SSM 踏み台用 EC2/IAM ロール | セッション毎・**ステートフル**（RDS のみ。踏み台 EC2 はステートレス） | ~$0.02/h（RDS）+ 踏み台 t4g.nano 分（僅少） |
@@ -662,7 +662,7 @@ apps/web/
 **鍵の置き方（先に決めたこと）**
 - **鍵は `platform/` に 1 本だけ**（`aws_kms_key.app`、alias `alias/<project>-app`）。CMK は削除に最低 7 日の待機（`deletion_window_in_days` は 7〜30）が要るため、セッション毎の層に置くと `just down` のたびに削除待ちの鍵が残る。`manage_master_user_password` を採らなかった理由（「シークレットと destroy 運用」節）と同じ罠。コストも CMK 1 本 $1/月で予算（~$10）の約 1 割なので、用途ごとに分けず共有する
 - **鍵ポリシーはアカウント root への委譲（`kms:*`）だけ。** 鍵の利用許可は IAM ポリシー側で書く。root 委譲を外すと、ローカルの SSO ロールを含めて IAM では鍵に触れなくなり、締め出しの危険がある
-- **ローテーションは `enable_key_rotation = true`（`rotation_period_in_days = 365`）。** 鍵 ID は変わらず、過去の暗号文はそのまま復号できる。追加料金の有無は実装時に AWS の料金ページで確認し、`infra/platform/README.md` に根拠付きで書く
+- **ローテーションは `enable_key_rotation = true`（`rotation_period_in_days = 365`）。** 鍵 ID は変わらず、過去の暗号文はそのまま復号できる。ローテーション 1 回目と 2 回目にそれぞれ $1/月が加算され、2 回目で頭打ち（2026-12-05 に料金ページで確認。1 年後 $2/月、2 年後以降 $3/月）。根拠は `infra/platform/README.md`
 - **IAM の `Resource` には鍵 ARN を書く。alias ARN では一致しない。** alias は SDK 呼び出しの `KeyId` にだけ使える
 
 **例 A — サービス統合（S3 の SSE-KMS）**
@@ -734,7 +734,7 @@ apps/web/
   4. `just down` の後に `just leaks` で消し残しがゼロ （確認済み）
 
 - **M10（オプション）** — 課金セッションを 1 回にまとめて確認する
-  1. `platform/` を apply すると、`aws kms describe-key --key-id alias/<project>-app` が `Enabled`、`get-key-rotation-status` が有効を返し、ローカルの SSO ロールから `aws kms generate-data-key` が通る
+  1. `platform/` を apply すると、`aws kms describe-key --key-id alias/<project>-app` が `Enabled`、`get-key-rotation-status`（alias 不可。鍵 ID で聞く）が有効を返し、ローカルの SSO ロールから `aws kms generate-data-key` が通る
   2. `just up` の後に `POST /api/items`（`note` 付き、日本語 2000 文字を含む）が 201 で平文の `note` を返し、`GET /api/items/:id` も平文を返す
   3. `just db-psql` で見ると `items.note` が `v1.` で始まる暗号文になっている。`aws s3api head-object` で `items/<id>.json` が `ServerSideEncryption: aws:kms`・`SSEKMSKeyId` = 鍵 ARN で、中の `note` は暗号文のまま
   4. `aws cloudtrail lookup-events`（`EventSource = kms.amazonaws.com`）に、api の task role の `GenerateDataKey` / `Decrypt`（暗号化コンテキスト付き）と、worker の task role 由来の `GenerateDataKey`（S3 経由）が出る
