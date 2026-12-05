@@ -655,7 +655,7 @@ apps/web/
 **（オプション）M9: NAT を VPC エンドポイントに置き換えて比較**
 - Gateway 型(S3/DynamoDB)は無料、Interface 型は各 ~$7-8/月。コストと構成の違いを実測する
 
-**（オプション）M10: KMS — 鍵を自分で持つ（サービス統合 + アプリ側エンベロープ暗号化）**
+**（オプション）M10: KMS — 鍵を自分で持つ（サービス統合 + アプリ側エンベロープ暗号化） — 完了**
 
 これまでの暗号化はすべて「AWS 任せ」（S3 は SSE-S3 の `AES256`、RDS は AWS 管理キー）。M10 では顧客管理キー（CMK）を 1 本作り、**KMS の使い方を 2 通り**体験する。実装計画は [`docs/superpowers/plans/2026-11-21-m10-kms.md`](../plans/2026-11-21-m10-kms.md)。
 
@@ -689,6 +689,16 @@ apps/web/
 | RDS | `kms_key_id` を変えるとインスタンスが作り直しになる（`data/` は毎セッション作り直すので無害）。鍵は `platform/` にあるので data 層から `terraform_remote_state` で参照する |
 
 **実機で確かめること（M10 の受け入れ条件は「検証方法」節）**: `head-object` で `aws:kms`、`note` 列が暗号文、CloudTrail の KMS イベント、worker の権限を一時的に外して AccessDenied、行をまたいだ暗号文のコピーで `InvalidCiphertextException`、鍵の無効化で全 API が止まる（鍵 = キルスイッチ）。
+
+**実機で分かったこと（2026-12-05、イメージ `4ae14e0`）**
+- ✅ 日本語 2000 文字の `note` を POST → 201 で平文、GET も同じ平文。DB の `note` は `v1.AQIDAHiG9…`（8290 文字）の暗号文。`Encrypt` の 4096 バイト上限を超える値がエンベロープで通ることを確認
+- ✅ 例 A: 新しいオブジェクトは `head-object` が `aws:kms` / 鍵 ARN / `BucketKeyEnabled: True` で、中の `note` は暗号文のまま。切り替え前（9 月）のオブジェクトは `AES256` のまま読める
+- ✅ CloudTrail: api の task role の `GenerateDataKey` / `Decrypt` に `{table, column, rowId}` が載る。worker の `GenerateDataKey` は `invokedBy: fas.s3.amazonaws.com`（S3 が代理で呼ぶ）で、コンテキストは `aws:s3:arn`。反映は数分遅れた
+- ✅ 5-a（worker の KMS 文を外す）: worker のログに `AccessDenied ... kms:GenerateDataKey ... because no identity-based policy allows`。可視性タイムアウト 30 秒 × `maxReceiveCount` 3 で、**約 1.5 分で DLQ に落ちる**。権限を戻しただけでは復旧せず、`aws sqs start-message-move-task` で DLQ から redrive して `processed` になった。DLQ の `ApproximateNumberOfMessages` はしばらく 0 のままだった（近似値の遅れ）ので、件数ではなく `receive-message` で確かめる
+- ✅ 5-b（行 A の暗号文を行 B にコピー）: `GET /api/items/<B>` が 500、`InvalidCiphertextException`（`rowId` が違うので KMS がデータキーを返さない）。**壊れた行が 1 行あると `GET /api/items`（一覧）全体も 500 になる**。今の `listItems` は行ごとの失敗を握りつぶさないため（設計どおりだが、一覧の可用性とのトレードオフ）
+- ✅ 5-c（`disable-key`）: **1 秒以内に効いた**。api の GET / POST とも `DisabledException` で 500、S3 の `GetObject` も `KMS.DisabledException`。`enable-key` でも即座に復旧した
+- `get-key-rotation-status` は alias を受け付けない（`InvalidArnException`）。鍵 ID で聞く
+- ✅ `just down` → `just leaks` で NAT / EC2 / EIP / ALB / RDS がゼロ、シークレットは常設の `learn-aws-saas-ts/app` だけ（DB 認証情報のシークレットは削除待ちにも残らない）。鍵は platform の常設なので残るのが正常。`just cost-report` は当月 $0.068（見積もり）で、KMS の $1 は当日時点では未反映
 
 ---
 
