@@ -3,7 +3,7 @@
 # ビルドコンテキストはリポジトリ直下（just image-build 参照）。
 # `pnpm exec turbo prune @repo/api @repo/worker --docker` が書き出す ./out だけを使う。
 # pnpm ワークスペースをそのまま COPY すると lockfile とワークスペースリンクが壊れるため。
-FROM node:26.14.0-slim AS base
+FROM node:26.15.0-slim AS base
 # Node 25 以降は corepack が同梱されないため npm で入れる
 RUN npm install -g corepack@0.36.0 && corepack enable
 
